@@ -17,3 +17,7 @@ server_private.key
 dist/
 build/
 *.egg-info/
+
+.coverage
+.coverage.*
+htmlcov/

@@ -1,7 +1,11 @@
 from datetime import datetime
 from types import SimpleNamespace
 
-from secure_chat.gui import build_security_dashboard_state, compact_fingerprint, format_e2e_fingerprint_message
+from secure_chat.gui import (
+    build_security_dashboard_state,
+    compact_fingerprint,
+    format_e2e_fingerprint_message,
+)
 from secure_chat.security import ChannelMetadata
 
 

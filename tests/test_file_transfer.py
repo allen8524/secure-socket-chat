@@ -1,3 +1,4 @@
+from secure_chat.client import ChatClient
 from secure_chat.file_transfer import (
     build_file_header,
     calculate_sha256,
@@ -6,7 +7,6 @@ from secure_chat.file_transfer import (
     is_potentially_risky_file,
     verify_file_hash,
 )
-from secure_chat.client import ChatClient
 from secure_chat.utils import safe_filename
 
 

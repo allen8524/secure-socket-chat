@@ -6,9 +6,9 @@ import logging
 import socket
 import threading
 import time
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable
 
 from nacl.encoding import Base64Encoder
 from nacl.public import PrivateKey
@@ -79,7 +79,7 @@ class ChatServer:
             while self._running.is_set():
                 try:
                     client_sock, addr = self._server_sock.accept()
-                except socket.timeout:
+                except TimeoutError:
                     continue
                 except OSError:
                     if not self._running.is_set():

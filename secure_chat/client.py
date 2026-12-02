@@ -6,12 +6,18 @@ import logging
 import queue
 import socket
 import threading
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from secure_chat.config import DEFAULT_HOST, DEFAULT_PORT, MAX_PAYLOAD_SIZE
-from secure_chat.crypto_channel import PacketSequenceError, ReplayAttackError, SecureChannel, create_client_channel
+from secure_chat.crypto_channel import (
+    PacketSequenceError,
+    ReplayAttackError,
+    SecureChannel,
+    create_client_channel,
+)
 from secure_chat.e2e import (
     E2E_ALGORITHM,
     E2E_VERSION,
@@ -23,8 +29,13 @@ from secure_chat.e2e import (
 )
 from secure_chat.file_transfer import build_file_header, calculate_sha256, format_file_size
 from secure_chat.packet_inspector import PacketInspectionEvent, build_packet_inspection_event
+from secure_chat.protocol import ProtocolError
 from secure_chat.security import ChannelMetadata, sha256_hex
-from secure_chat.trust_store import TrustCheckResult, check_server_fingerprint, trust_server_fingerprint
+from secure_chat.trust_store import (
+    TrustCheckResult,
+    check_server_fingerprint,
+    trust_server_fingerprint,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -363,32 +374,33 @@ class ChatClient:
         self._trust_check_result = result
 
     def _receive_loop(self) -> None:
-        while self._running.is_set() and self._channel is not None:
-            try:
-                header, payload = self._channel.recv()
-                if header is None:
-                    self.inbox.put(({"type": "system", "text": "서버와 연결이 종료되었습니다."}, b""))
+        try:
+            while self._running.is_set() and self._channel is not None:
+                try:
+                    header, payload = self._channel.recv()
+                    if header is None:
+                        self.inbox.put(({"type": "system", "text": "서버와 연결이 종료되었습니다."}, b""))
+                        break
+                    self._received_packet_count += 1
+                    self._last_received_message_type = str(header.get("type", "unknown"))
+                    if header.get("type") == "users":
+                        self._update_e2e_key_cache(header)
+                    elif header.get("type") == "e2e_whisper":
+                        header = self._decrypt_e2e_whisper(header)
+                    self.inbox.put((header, payload))
+                except ReplayAttackError:
+                    self.inbox.put(({"type": "security_warning", "text": "replay 의심 패킷 차단"}, b""))
+                    continue
+                except PacketSequenceError:
+                    self.inbox.put(({"type": "security_warning", "text": "비정상 sequence 패킷 차단"}, b""))
+                    continue
+                except OSError:
                     break
-                self._received_packet_count += 1
-                self._last_received_message_type = str(header.get("type", "unknown"))
-                if header.get("type") == "users":
-                    self._update_e2e_key_cache(header)
-                elif header.get("type") == "e2e_whisper":
-                    header = self._decrypt_e2e_whisper(header)
-                self.inbox.put((header, payload))
-            except ReplayAttackError:
-                self.inbox.put(({"type": "security_warning", "text": "replay 의심 패킷 차단"}, b""))
-                continue
-            except PacketSequenceError:
-                self.inbox.put(({"type": "security_warning", "text": "비정상 sequence 패킷 차단"}, b""))
-                continue
-            except OSError:
-                break
-            except Exception as exc:
-                self.inbox.put(({"type": "error", "text": str(exc)}, b""))
-                break
-
-        self._running.clear()
+                except ProtocolError as exc:
+                    self.inbox.put(({"type": "error", "text": str(exc)}, b""))
+                    break
+        finally:
+            self._running.clear()
 
     def _update_e2e_key_cache(self, header: dict[str, Any]) -> None:
         raw_keys = header.get("e2e_keys", {})
