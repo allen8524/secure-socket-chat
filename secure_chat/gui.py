@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
-from datetime import datetime
 import queue
 import tkinter as tk
+from dataclasses import dataclass, replace
+from datetime import datetime
 from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog
 from typing import Any
 
 from secure_chat.client import ChatClient, ServerTrustError
 from secure_chat.config import DEFAULT_FILE_RECEIVE_DIR, DEFAULT_RECEIVE_DIR
+from secure_chat.crypto_channel import KeyExchangeError
 from secure_chat.file_transfer import (
     calculate_sha256,
     format_file_size,
@@ -301,7 +302,7 @@ class ChatApp:
             messagebox.showerror("접속 실패", f"서버에 접속할 수 없습니다.\n{exc}")
         except ServerTrustError as exc:
             messagebox.showwarning("서버 신뢰 검증 실패", str(exc))
-        except Exception as exc:
+        except (KeyExchangeError, ValueError) as exc:
             messagebox.showerror("접속 실패", f"암호화 연결을 만들 수 없습니다.\n{exc}")
 
         self.win.destroy()

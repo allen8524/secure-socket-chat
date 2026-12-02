@@ -7,15 +7,14 @@ import socket
 import tempfile
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
 from secure_chat.client import ChatClient
 from secure_chat.config import DEFAULT_HOST, DEFAULT_PORT
 from secure_chat.file_transfer import calculate_sha256, format_file_size, verify_file_hash
 from secure_chat.logging_config import configure_logging
 from secure_chat.server import ChatServer
-from secure_chat.trust_store import TrustCheckResult
 
 
 def build_demo_steps() -> list[str]:
@@ -84,20 +83,11 @@ def wait_for_message(
     raise TimeoutError(f"timed out waiting for demo message.{suffix}")
 
 
-def accept_changed_fingerprint(result: TrustCheckResult) -> bool:
-    print(
-        "   TOFU 경고: 저장된 서버 fingerprint와 현재 fingerprint가 다릅니다. "
-        "데모에서는 변경된 fingerprint를 신뢰하고 계속합니다."
-    )
-    print(f"   stored={result.stored_fingerprint or '-'} current={result.fingerprint}")
-    return True
-
-
-def start_demo_server(host: str, port: int) -> tuple[ChatServer, threading.Thread]:
+def start_demo_server(host: str, port: int, key_file: Path) -> tuple[ChatServer, threading.Thread]:
     if not is_port_available(host, port):
         raise OSError(f"{host}:{port} 포트를 사용할 수 없습니다. 이미 서버가 실행 중인지 확인하세요.")
 
-    server = ChatServer(host, port)
+    server = ChatServer(host, port, server_key_file=key_file)
     thread = threading.Thread(target=server.start, name="secure-chat-demo-server", daemon=True)
     thread.start()
 
@@ -122,7 +112,7 @@ def run_demo(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT) -> int:
         sample_file = create_demo_file(temp_dir)
 
         try:
-            server, server_thread = start_demo_server(host, port)
+            server, server_thread = start_demo_server(host, port, temp_dir / "server.key")
             print(f"1. 서버 시작: {host}:{port}")
 
             alice = ChatClient(host, port, "alice", trust_store_path=trust_store_path)
@@ -133,7 +123,7 @@ def run_demo(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT) -> int:
             )
 
             bob = ChatClient(host, port, "bob", trust_store_path=trust_store_path)
-            bob.connect(trust_decider=accept_changed_fingerprint)
+            bob.connect()
             print(
                 "3. bob 클라이언트 연결 완료 "
                 f"(session={bob.security_metadata.session_id}, TOFU={bob.tofu_verification})"
@@ -159,7 +149,7 @@ def run_demo(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT) -> int:
                 lambda header, _: header.get("type") == "file" and header.get("from") == "alice",
             )
             integrity_ok = verify_file_hash(file_payload, str(file_header.get("sha256", "")))
-            if not integrity_ok:
+            if not integrity_ok or calculate_sha256(file_payload) != expected_digest:
                 raise RuntimeError("파일 SHA-256 무결성 검증 실패")
 
             print(
@@ -218,7 +208,7 @@ def main() -> int:
 
     try:
         return run_demo(args.host, args.port)
-    except Exception as exc:
+    except (OSError, RuntimeError, ValueError) as exc:
         print(f"데모 실행 실패: {exc}")
         return 1
 

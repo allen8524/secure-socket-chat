@@ -6,22 +6,27 @@ import base64
 import logging
 import socket
 import threading
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 from nacl.encoding import Base64Encoder
 from nacl.exceptions import CryptoError
 from nacl.public import Box, PrivateKey, PublicKey
 
+from secure_chat.packet_inspector import PacketInspectionEvent, build_packet_inspection_event
 from secure_chat.protocol import (
     ProtocolError,
-    packet_summary,
     pack_logical_packet,
+    packet_summary,
     raw_recv_packet,
     raw_send_packet,
     unpack_logical_packet,
 )
-from secure_chat.packet_inspector import PacketInspectionEvent, build_packet_inspection_event
-from secure_chat.security import ChannelMetadata, public_key_fingerprint, session_id_from_fingerprints
+from secure_chat.security import (
+    ChannelMetadata,
+    public_key_fingerprint,
+    session_id_from_fingerprints,
+)
 
 logger = logging.getLogger(__name__)
 
